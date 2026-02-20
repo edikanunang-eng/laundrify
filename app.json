@@ -1,29 +1,85 @@
 {
   "expo": {
-    "name": "laundrify",
+    "name": "Laundrify",
+    "scheme": "laundrify",
     "slug": "laundrify",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "newArchEnabled": true,
+    "userInterfaceStyle": "automatic",
+    
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#bbd2f0",
+      "duration": 3000,
+      "imageStyle": {
+        "width": 180,
+        "height": 180
+      }
     },
+    "updates": {
+      "fallbackToCacheTimeout": 0
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.edikan.laundrify",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "We need your location to show nearby laundries.",
+        "NSCameraUsageDescription": "We need camera access for profile photos."
+      },
+      "associatedDomains": ["applinks:laundrify.com"]
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#bbd2f0"
       },
-      "edgeToEdgeEnabled": true
+      "package": "com.edikan.laundrify",
+      "permissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "laundrify",
+              "host": "payment"
+            },
+            {
+              "scheme": "https",
+              "host": "laundrify.com",
+              "pathPrefix": "/payment"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#bbd2f0",
+          "sounds": ["./assets/notification-sound.wav"]
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "ffc3394e-a71a-4e74-a6e8-587a5c9732cc"
+      }
+    },
+    "owner": "edikannot"
   }
 }

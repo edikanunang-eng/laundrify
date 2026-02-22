@@ -23,7 +23,7 @@ export default function LoadingScreen() {
   return (
     <View style={styles.container}>
       <Animated.Image 
-        source={require('../assets/loading-icon.png')} 
+        source={require('../assets/loading_icon.png')} 
         style={[
           styles.fullScreenImage, 
           { opacity: fadeAnim }

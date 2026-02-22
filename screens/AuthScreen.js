@@ -119,38 +119,25 @@ export default function AuthScreen({ navigation }) {
       const { data, error } = result;
       if (error) throw error;
 
-      // For signup: insert into profiles table ONLY if it doesn't exist yet
+      // For signup: insert or update profiles table with recovery_email
       if (mode === 'signup' && data.user) {
-        // Check if profile already exists
-        const { data: existingProfile, error: checkError } = await supabase
+        const { error: upsertError } = await supabase
           .from('profiles')
-          .select('id')
-          .eq('id', data.user.id)
-          .single();
+          .upsert({
+            id: data.user.id,
+            username: username.trim(),
+            full_name: fullName.trim(),
+            recovery_email: email.trim(),
+            updated_at: new Date().toISOString()
+          }, {
+            onConflict: 'id' // Update if id already exists
+          });
 
-        if (checkError && checkError.code !== 'PGRST116') { // PGRST116 = no rows found
-          console.error('Profile check failed:', checkError);
-          throw checkError;
-        }
-
-        if (!existingProfile) {
-          // Only insert if no profile exists
-          const { error: insertError } = await supabase
-            .from('profiles')
-            .insert({
-              id: data.user.id,
-              username: username.trim(),
-              full_name: fullName.trim(),
-              recovery_email: email.trim(),
-              updated_at: new Date().toISOString()
-            });
-
-          if (insertError) {
-            console.error('Profile creation failed:', insertError);
-            Alert.alert('Account Created', 'Profile setup incomplete — please update later.');
-          }
+        if (upsertError) {
+          console.error('Profile upsert failed:', upsertError);
+          Alert.alert('Account Created', 'Profile setup incomplete — please update your recovery email later.');
         } else {
-          console.log('Profile already exists, skipping insert');
+          console.log('Profile saved with recovery_email:', email.trim());
         }
       }
 

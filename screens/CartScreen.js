@@ -123,7 +123,7 @@ export default function CartScreen({ navigation, isDarkMode }) {
         </Text>
         <TouchableOpacity 
           style={styles.shopButton}
-          onPress={() => navigation.goBack()}
+          onPress={() => navigation.navigate('Home')}
         >
           <Text style={styles.shopButtonText}>Browse Laundries</Text>
         </TouchableOpacity>

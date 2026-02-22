@@ -1,4 +1,6 @@
-{
+import 'dotenv/config';
+
+export default {
   "expo": {
     "name": "Laundrify",
     "scheme": "laundrify",
@@ -7,9 +9,8 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/splash_icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#bbd2f0",
       "duration": 3000,
@@ -31,11 +32,13 @@
         "NSLocationWhenInUseUsageDescription": "We need your location to show nearby laundries.",
         "NSCameraUsageDescription": "We need camera access for profile photos."
       },
-      "associatedDomains": ["applinks:laundrify.com"]
+      "associatedDomains": [
+        "applinks:laundrify.com.ng"
+      ]
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
+        "foregroundImage": "./assets/adaptive_icon.png",
         "backgroundColor": "#bbd2f0"
       },
       "package": "com.edikan.laundrify",
@@ -54,32 +57,47 @@
             },
             {
               "scheme": "https",
-              "host": "laundrify.com",
+              "host": "laundrify.com.ng",
               "pathPrefix": "/payment"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
     },
     "plugins": [
       [
         "expo-notifications",
         {
-          "icon": "./assets/notification-icon.png",
+          "icon": "./assets/adaptive_icon.png",
           "color": "#bbd2f0",
-          "sounds": ["./assets/notification-sound.wav"]
+          "sounds": [
+            "./assets/notification_sound.wav"
+          ]
+        }
+      ],
+      "expo-mail-composer",
+      [
+        "@rnmapbox/maps",
+        {
+          "RNMapboxMapsImpl": "mapbox",
+          "RNMapboxMapsDownloadToken": process.env.RNMAPBOX_MAPS_DOWNLOAD_TOKKEN
         }
       ]
     ],
     "extra": {
       "eas": {
         "projectId": "ffc3394e-a71a-4e74-a6e8-587a5c9732cc"
-      }
+      },
+      "mapboxPublicToken": process.env.MAPBOX_PUBLIC_TOKEN
     },
     "owner": "edikannot"
   }
-}
+};

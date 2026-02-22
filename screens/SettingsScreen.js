@@ -102,12 +102,12 @@ export default function SettingsScreen({ isDarkMode, setIsDarkMode, navigation }
     const isAvailable = await MailComposer.isAvailableAsync();
     if (isAvailable) {
       await MailComposer.composeAsync({
-        recipients: ['unangtech-s@execs.com'], // ← change to your email
-        subject: `Bug Report - Laundrify Customer App - ${Platform.OS}`,
-        body: `\n\n--- Device Info ---\nOS: ${Platform.OS} ${Platform.Version}\nModel: ${Device.modelName}\n\nDescribe your bug here:`,
+        recipients: ['help@laundrify.com.ng'], 
+        subject: `issue Report - Laundrify Customer App - ${Platform.OS}`,
+        body: `\n\n--- Device Info ---\nOS: ${Platform.OS} ${Platform.Version}\nModel: ${Device.modelName}\n\nDescribe your issue here:`,
       });
     } else {
-      Alert.alert("Support", "Please email: unangtech-s@execs.com");
+      Alert.alert("Support", "Please email: help@laundrify.com.ng");
     }
   };
 
@@ -141,6 +141,7 @@ export default function SettingsScreen({ isDarkMode, setIsDarkMode, navigation }
               // Delete related data first
               await supabase.from('profiles').delete().eq('id', user.id);
               await supabase.from('reviews').delete().eq('customer_id', user.id);
+              await supabase.from('orders').delete().eq('customer_id', user.id);
               // Add more tables here if you have them (e.g., cart, orders, etc.)
 
               // Delete the auth user
@@ -197,23 +198,23 @@ export default function SettingsScreen({ isDarkMode, setIsDarkMode, navigation }
             disabled={loading}
           >
             <Text style={[styles.settingText, { color: theme.text }]}>Clear App Cache</Text>
-            <Text style={[styles.subText, { color: theme.subText }]}>Free up space used by images/temp data</Text>
+            <Text style={[styles.subText, { color: theme.subText }]}>Free up space </Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.actionItem} onPress={handleReportBug}>
-            <Text style={[styles.settingText, { color: theme.text }]}>Report a Bug</Text>
+            <Text style={[styles.settingText, { color: theme.text }]}>Report a issue</Text>
             <Text style={[styles.subText, { color: theme.subText }]}>Check your spam folder if you don't see our reply in your inbox.</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.footer}>
-          {/* Logout – exact same as DryCleaners */}
+          {/* Logout */}
           <TouchableOpacity 
             style={styles.logoutButton} 
             onPress={handleLogout}
             disabled={loading}
           >
-            {loading ? <ActivityIndicator color="#FF3B30" /> : <Text style={styles.logoutText}>Logout</Text>}
+            {loading ? <ActivityIndicator color="#FF3B30" /> : <Text style={styles.logoutText}>➜] Logout</Text>}
           </TouchableOpacity>
 
           {/* Delete Account – right below Logout, bold red block */}

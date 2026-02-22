@@ -173,7 +173,7 @@ export default function ServicesScreen({ route, navigation, isDarkMode }) {
         'Success', 
         `Cart updated for ${laundry.name}.`
       );
-      navigation.goBack();
+      navigation.navigate('Cart');
     } catch (e) {
       Alert.alert('Error', 'Could not update cart');
     }
@@ -293,6 +293,7 @@ export default function ServicesScreen({ route, navigation, isDarkMode }) {
         >
           <Text style={styles.addToCartText}>
             Add to Cart {total > 0 ? `(${total.toLocaleString()} ${currency})` : ''}
+
           </Text>
         </TouchableOpacity>
 

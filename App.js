@@ -4,9 +4,12 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createDrawerNavigator, DrawerContentScrollView, DrawerItemList } from '@react-navigation/drawer';
 import { Alert, Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import * as Device from 'expo-device';
+import Constants from 'expo-constants';
 import * as Linking from 'expo-linking'; 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
+import Mapbox from '@rnmapbox/maps';
 import * as SplashScreen from 'expo-splash-screen';
 import 'react-native-gesture-handler';
 import 'react-native-reanimated';
@@ -25,11 +28,15 @@ import SettingsScreen from './screens/SettingsScreen';
 import CartScreen from './screens/CartScreen';
 import AboutScreen from './screens/AboutScreen';
 
+Mapbox.setAccessToken(Constants.expoConfig.extra.mapboxPublicToken);
+
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: false,
   }),
@@ -42,7 +49,10 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isDarkMode, setIsDarkMode] = useState(false);
+  
+  // Notification Refs
   const notificationListener = useRef();
+  const responseListener = useRef();
 
   const [resetModalVisible, setResetModalVisible] = useState(false);
   const [newPassword, setNewPassword] = useState('');
@@ -51,33 +61,45 @@ export default function App() {
   const theme = {
     background: isDarkMode ? '#121212' : '#ffffff',
     text: isDarkMode ? '#ffffff' : '#000000',
-    header: isDarkMode ? '#1e1e1e' : '#bbd2f0',          // ← your blue header color
+    header: isDarkMode ? '#1e1e1e' : '#bbd2f0',
     headerText: isDarkMode ? '#ffffff' : '#000000',
     modalCard: isDarkMode ? '#1e1e1e' : '#ffffff',
     inputBorder: isDarkMode ? '#444' : '#ddd'
   };
 
+  // Deep link handling
   useEffect(() => {
-  const handleUrl = ({ url }) => {
-    if (url.includes('payment-success')) {
-      // Refresh orders or show success
-      Alert.alert('Payment Received', 'Your order is being processed');
-    }
-  };
-  Linking.addEventListener('url', handleUrl);
-  return () => Linking.removeEventListener('url', handleUrl);
-}, []);
+    const handleDeepLink = ({ url }) => {
+      console.log('Deep link received:', url);
+      if (url?.includes('payment-success')) {
+        Alert.alert('Payment Received', 'Your order is being processed');
+      }
+    };
+
+    const subscription = Linking.addEventListener('url', handleDeepLink);
+    Linking.getInitialURL().then(url => {
+      if (url) handleDeepLink({ url });
+    }).catch(err => console.error('getInitialURL error:', err));
+
+    return () => subscription.remove();
+  }, []);
+
+  // Auth state listener + app init
   useEffect(() => {
     const initializeApp = async () => {
       const timer = new Promise(resolve => setTimeout(resolve, 3000));
-
       try {
         const savedTheme = await AsyncStorage.getItem('isDarkMode');
         if (savedTheme !== null) {
           setIsDarkMode(JSON.parse(savedTheme));
         }
+
         const { data: { session: currentSession } } = await supabase.auth.getSession();
         setSession(currentSession);
+        
+        if (currentSession?.user) {
+          registerForPushNotificationsAsync(currentSession.user.id);
+        }
       } catch (e) {
         console.log("Initialization error:", e);
       } finally {
@@ -89,46 +111,29 @@ export default function App() {
 
     initializeApp();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (_event === 'PASSWORD_RECOVERY') {
         setResetModalVisible(true);
       }
-      setTimeout(() => setSession(session), 100);
-    });
-
-    const checkInitialUrl = async () => {
-      const url = await Linking.getInitialURL();
-      if (url && (url.includes('access_token') || url.includes('type=recovery'))) {
-        setResetModalVisible(true);
+      setSession(session);
+      if (session?.user) {
+        registerForPushNotificationsAsync(session.user.id);
       }
-    };
-    checkInitialUrl();
-
-    const linkingSubscription = Linking.addEventListener('url', (event) => {
-      if (event.url.includes('type=recovery')) setResetModalVisible(true);
     });
 
-    if (Platform.OS === 'android') {
-      Notifications.setNotificationChannelAsync('default', {
-        name: 'default',
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#FF231F7C',
-      });
-    }
-
-    registerForPushNotificationsAsync();
-
+    // Notification Listeners
     notificationListener.current = Notifications.addNotificationReceivedListener(notification => {
-      console.log('Notification Received:', notification);
+      console.log('Notification Received in foreground:', notification);
+    });
+
+    responseListener.current = Notifications.addNotificationResponseReceivedListener(response => {
+      console.log('Notification Tapped:', response);
     });
 
     return () => {
-      subscription.unsubscribe();
-      linkingSubscription.remove();
-      if (notificationListener.current) {
-        notificationListener.current?.remove();
-      }
+      authSubscription.unsubscribe();
+      if (notificationListener.current) notificationListener.current.remove();
+      if (responseListener.current) responseListener.current.remove();
     };
   }, []);
 
@@ -149,35 +154,57 @@ export default function App() {
     }
   };
 
-  async function registerForPushNotificationsAsync() {
+  async function registerForPushNotificationsAsync(userId) {
+    if (!Device.isDevice) {
+      console.log('Must use physical device for Push Notifications');
+      return;
+    }
+
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
     if (existingStatus !== 'granted') {
       const { status } = await Notifications.requestPermissionsAsync();
       finalStatus = status;
     }
-    if (finalStatus !== 'granted') return;
+    if (finalStatus !== 'granted') {
+      console.log('Failed to get push token for push notification!');
+      return;
+    }
+
     try {
-      const token = (await Notifications.getExpoPushTokenAsync()).data;
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        await supabase.from('profiles').update({ expo_push_token: token }).eq('id', user.id);
+      const projectId = Constants?.expoConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId;
+      const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+      
+      if (userId) {
+        const { error } = await supabase
+          .from('profiles')
+          .update({ expo_push_token: token })
+          .eq('id', userId);
+        
+        if (error) console.error("Error saving token to Supabase:", error.message);
+        else console.log("Push Token saved successfully");
       }
     } catch (e) {
-      console.log("Token error:", e);
+      console.log("Token generation error:", e);
+    }
+
+    if (Platform.OS === 'android') {
+      Notifications.setNotificationChannelAsync('default', {
+        name: 'default',
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#FF231F7C',
+      });
     }
   }
 
-  // Custom Drawer Content with "Become a Drycleaner" box
   function CustomDrawerContent(props) {
     const [showBecomeBox, setShowBecomeBox] = useState(true);
 
     useEffect(() => {
       const checkDismissed = async () => {
         const dismissed = await AsyncStorage.getItem('dismissedBecomeDrycleaner');
-        if (dismissed === 'true') {
-          setShowBecomeBox(false); 
-        }
+        if (dismissed === 'true') setShowBecomeBox(false); 
       };
       checkDismissed();
     }, []);
@@ -188,7 +215,6 @@ export default function App() {
     };
 
     const openStoreLink = () => {
-      // Dummy links – replace with real ones later
       const androidLink = 'https://play.google.com/store/apps/details?id=com.laundrify.drycleaners';
       const iosLink = 'https://apps.apple.com/app/laundrify-drycleaners/id1234567890';
       const link = Platform.OS === 'ios' ? iosLink : androidLink;
@@ -198,67 +224,27 @@ export default function App() {
     return (
       <DrawerContentScrollView {...props} contentContainerStyle={{ flex: 1 }}>
         <View style={{ padding: 20, paddingTop: 40, alignItems: 'center' }}>
-          <Text style={{
-            fontSize: 20,
-            fontWeight: 'bold',
-            color: '#007AFF',
-            marginBottom: 8
-          }}>
+          <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#007AFF', marginBottom: 8 }}>
             Laundrify
           </Text>
-          <Text style={{
-            fontSize: 14,
-            color: theme.text === '#ffffff' ? '#aaa' : '#666'
-          }}>
-            v1.0.0
+          <Text style={{ fontSize: 14, color: theme.text === '#ffffff' ? '#aaa' : '#666' }}>
+            Get your laundry done with ease!
           </Text>
         </View>
-
-        <View style={{
-          height: 1,
-          backgroundColor: theme.text === '#ffffff' ? '#333' : '#ddd',
-          marginVertical: 10
-        }} />
-
+        <View style={{ height: 1, backgroundColor: theme.text === '#ffffff' ? '#333' : '#ddd', marginVertical: 10 }} />
         <DrawerItemList {...props} />
-
-        {/* Become a Drycleaner box – at bottom */}
         {showBecomeBox && (
           <TouchableOpacity 
             style={{
-              position: 'absolute',
-              bottom: 20,
-              left: 20,
-              right: 20,
-              backgroundColor: '#007AFF',
-              borderRadius: 12,
-              padding: 16,
-              alignItems: 'center',
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.25,
-              shadowRadius: 4,
+              position: 'absolute', bottom: 20, left: 20, right: 20,
+              backgroundColor: '#007AFF', borderRadius: 12, padding: 16, alignItems: 'center',
               elevation: 5,
             }}
             onPress={openStoreLink}
           >
-            <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>
-              Become a Drycleaner
-            </Text>
-            <Text style={{ color: '#fff', fontSize: 12, marginTop: 4 }}>
-              Earn money on your schedule
-            </Text>
-
-            <TouchableOpacity
-              style={{
-                position: 'absolute',
-                top: 8,
-                right: 8,
-                padding: 4,
-              }}
-              onPress={dismissBox}
-            >
-
+            <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>Become a Drycleaner</Text>
+            <Text style={{ color: '#fff', fontSize: 12, marginTop: 4 }}>Earn money on your schedule</Text>
+            <TouchableOpacity style={{ position: 'absolute', top: 8, right: 8, padding: 4 }} onPress={dismissBox}>
               <Text style={{ color: '#fff', fontSize: 12 }}>✕</Text>
             </TouchableOpacity>
           </TouchableOpacity>
@@ -279,40 +265,22 @@ export default function App() {
           headerStyle: { backgroundColor: theme.header },
           headerTintColor: theme.headerText,
           headerRight: () => (
-            <TouchableOpacity
-              style={{ marginRight: 16 }}
-              onPress={() => navigation.navigate('Cart')}
-            >
+            <TouchableOpacity style={{ marginRight: 16 }} onPress={() => navigation.navigate('Cart')}>
               <Text style={{ fontSize: 24 }}>🛒</Text>
             </TouchableOpacity>
           ),
         })}
       >
-        <Drawer.Screen 
-          name="Home" 
-          options={{ drawerLabel: '🏠 Home' }}
-        >
+        <Drawer.Screen name="Home" options={{ drawerLabel: '🏠︎ Home' }}>
           {(props) => <HomeScreen {...props} isDarkMode={isDarkMode} />}
         </Drawer.Screen>
-
-        <Drawer.Screen 
-          name="Laundry" 
-          options={{ drawerLabel: '🧺 Laundry' }}
-        >
+        <Drawer.Screen name="Laundry" options={{ drawerLabel: '🧺 Laundry' }}>
           {(props) => <LaundryScreen {...props} isDarkMode={isDarkMode} />}
         </Drawer.Screen>
-
-        <Drawer.Screen 
-          name="About" 
-          options={{ drawerLabel: 'ℹ️ About' }}
-        >
+        <Drawer.Screen name="About" options={{ drawerLabel: 'ⓘ About' }}>
           {(props) => <AboutScreen {...props} isDarkMode={isDarkMode} />}
         </Drawer.Screen>
-
-        <Drawer.Screen 
-          name="Settings" 
-          options={{ drawerLabel: '⚙️ Settings' }}
-        >
+        <Drawer.Screen name="Settings" options={{ drawerLabel: '⚙ Settings' }}>
           {(props) => <SettingsScreen {...props} isDarkMode={isDarkMode} setIsDarkMode={setIsDarkMode} />}
         </Drawer.Screen>
       </Drawer.Navigator>
@@ -327,78 +295,26 @@ export default function App() {
         {session ? (
           <>
             <Stack.Screen name="Main" component={MainDrawer} />
-
-
-            <Stack.Screen
-              name="Payment"
-              options={{
-                headerShown: true,
-                title: 'Payment',
-                headerStyle: { backgroundColor: theme.header },
-                headerTintColor: theme.headerText
-              }}
-            >
+            <Stack.Screen name="Payment" options={{ headerShown: true, title: 'Payment', headerStyle: { backgroundColor: theme.header }, headerTintColor: theme.headerText }}>
               {(props) => <PaymentScreen {...props} isDarkMode={isDarkMode} />}
             </Stack.Screen>
-
-            <Stack.Screen
-              name="LaundryDetails"
-              options={{
-                headerShown: true,
-                title: 'Laundry Details',
-                headerStyle: { backgroundColor: theme.header },
-                headerTintColor: theme.headerText
-              }}
-            >
+            <Stack.Screen name="LaundryDetails" options={{ headerShown: true, title: 'Laundry Details', headerStyle: { backgroundColor: theme.header }, headerTintColor: theme.headerText }}>
               {(props) => <LaundryDetailsScreen {...props} isDarkMode={isDarkMode} />}
             </Stack.Screen>
-
-
-            <Stack.Screen
-              name="Laundry"
-              options={{
-                headerShown: true,
-                title: 'Laundry',
-                headerStyle: { backgroundColor: theme.header },
-                headerTintColor: theme.headerText
-              }}
-            >
-              {(props) => <LaundryScreen {...props} isDarkMode={isDarkMode} />}
-            </Stack.Screen>
-
-            <Stack.Screen
-              name="Services"
-              options={{
-                headerShown: true,
-                title: 'Services',
-                headerStyle: { backgroundColor: theme.header },
-                headerTintColor: theme.headerText
-              }}
-            >
+            <Stack.Screen name="Services" options={{ headerShown: true, title: 'Services', headerStyle: { backgroundColor: theme.header }, headerTintColor: theme.headerText }}>
               {(props) => <ServicesScreen {...props} isDarkMode={isDarkMode} />}
             </Stack.Screen>
-
-            <Stack.Screen
-              name="Reviews"
-              options={{
-                headerShown: true,
-                title: 'Reviews',
-                headerStyle: { backgroundColor: theme.header },
-                headerTintColor: theme.headerText
-              }}
-            >
+            <Stack.Screen name="Reviews" options={{ headerShown: true, title: 'Reviews', headerStyle: { backgroundColor: theme.header }, headerTintColor: theme.headerText }}>
               {(props) => <ReviewsScreen {...props} isDarkMode={isDarkMode} />}
             </Stack.Screen>
-            <Stack.Screen
-              name="Cart"
-              options={{
-                headerShown: true,
-                title: 'Cart',
-                headerStyle: { backgroundColor: theme.header },
-                headerTintColor: theme.headerText
-              }}
-            >
+            <Stack.Screen name="Home" options={{ headerShown: true, title: 'Home', headerStyle: { backgroundColor: theme.header }, headerTintColor: theme.headerText }}>
+              {(props) => <HomeScreen {...props} isDarkMode={isDarkMode} />}
+            </Stack.Screen>
+            <Stack.Screen name="Cart" options={{ headerShown: true, title: 'Cart', headerStyle: { backgroundColor: theme.header }, headerTintColor: theme.headerText }}>
               {(props) => <CartScreen {...props} isDarkMode={isDarkMode} />}
+            </Stack.Screen>
+            <Stack.Screen name="Laundry" options={{ headerShown: true, title: 'Laundry', headerStyle: { backgroundColor: theme.header }, headerTintColor: theme.headerText }}>
+              {(props) => <LaundryScreen {...props} isDarkMode={isDarkMode} />}
             </Stack.Screen>
           </>
         ) : (
@@ -406,15 +322,7 @@ export default function App() {
             <Stack.Screen name="Auth">
               {(props) => <AuthScreen {...props} isDarkMode={isDarkMode} />}
             </Stack.Screen>
-            <Stack.Screen
-              name="ResetPassword"
-              options={{
-                headerShown: true,
-                title: 'Reset Password',
-                headerStyle: { backgroundColor: theme.header },
-                headerTintColor: theme.headerText
-              }}
-            >
+            <Stack.Screen name="ResetPassword" options={{ headerShown: true, title: 'Reset Password', headerStyle: { backgroundColor: theme.header }, headerTintColor: theme.headerText }}>
               {(props) => <ResetPasswordScreen {...props} isDarkMode={isDarkMode} />}
             </Stack.Screen>
           </>

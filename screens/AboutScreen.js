@@ -84,7 +84,7 @@ export default function AboutScreen({ isDarkMode }) {
         {/* Header Section */}
         <View style={styles.header}>
           <Image 
-            source={require('../assets/adaptive-icon.png')} 
+            source={require('../assets/adaptive_icon.png')} 
             style={styles.appIcon}
             resizeMode="contain"
           />
@@ -116,12 +116,22 @@ export default function AboutScreen({ isDarkMode }) {
             style={[styles.socialBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
             onPress={() => openLink('https://x.com/unangtech')}
           >
+            <Image 
+              source={require('../assets/twitter.png')} 
+              style={styles.socialIcon}
+              resizeMode="contain"
+            />
             <Text style={styles.socialBtnText}>𝕏</Text>
           </TouchableOpacity>
           <TouchableOpacity 
             style={[styles.socialBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
-            onPress={() => openLink('https://example.com/instagram')}
+            onPress={() => openLink('https://www.instagram.com/unangtech/')}
           >
+            <Image 
+              source={require('../assets/instagram.png')} 
+              style={styles.socialIcon}
+              resizeMode="contain"
+            />
             <Text style={styles.socialBtnText}>Instagram</Text>
           </TouchableOpacity>
         </View>
@@ -213,7 +223,8 @@ const styles = StyleSheet.create({
   rateText: { fontSize: 15, fontWeight: '600' },
   sectionTitle: { alignSelf: 'flex-start', fontSize: 18, fontWeight: 'bold', marginBottom: 15, marginTop: 5 },
   socialRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginBottom: 25 },
-  socialBtn: { paddingVertical: 12, paddingHorizontal: 20, borderRadius: 12, borderWidth: 1, width: '48%', alignItems: 'center' },
+  socialBtn: { paddingVertical: 12, paddingHorizontal: 20, borderRadius: 12, borderWidth: 1, width: '48%', alignItems: 'center', justifyContent: 'center', flexDirection: 'row' },
+  socialIcon: { width: 24, height: 24, marginRight: 8 },
   socialBtnText: { fontWeight: '600', fontSize: 14, color: '#007AFF' },
   faqItem: { width: '100%', padding: 15, borderRadius: 12, borderWidth: 1, marginBottom: 10 },
   faqQuestionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

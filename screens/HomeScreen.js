@@ -10,9 +10,14 @@ import {
   ActivityIndicator,
   Alert 
 } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+// Updated imports for Mapbox
+import Mapbox from '@rnmapbox/maps';
+import Constants from 'expo-constants';
 import * as Location from 'expo-location';
 import { supabase } from '../supabase';
+
+// Initialize Mapbox with the token from app.config.js
+Mapbox.setAccessToken(Constants.expoConfig.extra.mapboxPublicToken);
 
 const { width } = Dimensions.get('window');
 
@@ -62,10 +67,10 @@ export default function HomeScreen({ navigation, isDarkMode }) {
       const userCoords = location.coords;
       setUserLocation(userCoords);
 
-      // Fetch all laundries
+      // Fetch all laundries + is_active + is_verified
       const { data, error } = await supabase
         .from('laundries')
-        .select('*');
+        .select('*, is_active, is_verified');
 
       if (error) {
         console.error('Error fetching laundries:', error);
@@ -105,43 +110,43 @@ export default function HomeScreen({ navigation, isDarkMode }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* Map */}
+      {/* Mapbox Implementation */}
       {userLocation && (
-        <MapView
-          style={styles.map}
-          initialRegion={{
-            latitude: userLocation.latitude,
-            longitude: userLocation.longitude,
-            latitudeDelta: 0.08,
-            longitudeDelta: 0.08,
-          }}
-        >
-          {/* User location */}
-          <Marker
-            coordinate={userLocation}
-            title="You are here"
-            pinColor="#007AFF"
-          />
+        <View style={styles.mapContainer}>
+          <Mapbox.MapView 
+            style={styles.map} 
+            styleURL={isDarkMode ? Mapbox.StyleURL.Dark : Mapbox.StyleURL.Street}
+            logoEnabled={false}
+          >
+            <Mapbox.Camera
+              zoomLevel={12}
+              centerCoordinate={[userLocation.longitude, userLocation.latitude]}
+            />
 
-          {/* Laundry markers */}
-          {laundries.map((laundry) => (
-            <Marker
-              key={laundry.id}
-              coordinate={{
-                latitude: laundry.latitude,
-                longitude: laundry.longitude,
-              }}
-              title={laundry.name}
-              description={`${laundry.distanceKm.toFixed(1)} km away`}
-              onPress={() => navigation.navigate('LaundryDetails', { laundry })}
+            {/* User location marker */}
+            <Mapbox.PointAnnotation
+              id="userLocation"
+              coordinate={[userLocation.longitude, userLocation.latitude]}
             >
-              <Image
-                source={require('../assets/laundry.png')}
-                style={{ width: 35, height: 35 }}
-              />
-            </Marker>
-          ))}
-        </MapView>
+              <View style={styles.userLocationDot} />
+            </Mapbox.PointAnnotation>
+
+            {/* Laundry markers */}
+            {laundries.map((laundry) => (
+              <Mapbox.PointAnnotation
+                key={laundry.id}
+                id={laundry.id.toString()}
+                coordinate={[laundry.longitude, laundry.latitude]}
+                onSelected={() => navigation.navigate('LaundryDetails', { laundry })}
+              >
+                <Image
+                  source={require('../assets/laundry.png')}
+                  style={{ width: 35, height: 35 }}
+                />
+              </Mapbox.PointAnnotation>
+            ))}
+          </Mapbox.MapView>
+        </View>
       )}
 
       {/* List of nearby laundries */}
@@ -158,18 +163,47 @@ export default function HomeScreen({ navigation, isDarkMode }) {
               style={[styles.laundryCard, { backgroundColor: theme.card }]}
               onPress={() => navigation.navigate('LaundryDetails', { laundry: item })}
             >
-              <View style={styles.nameRow}>
-                <Text style={[styles.name, { color: '#007AFF' }]}>{item.name}</Text>
-                <Text style={[styles.distance, { color: theme.subText }]}>
-                  {formatDistance(item.distanceKm)}
-                </Text>
+              {/* Row 1: Name, Status, Rating */}
+              <View style={styles.headerRow}>
+                <View style={styles.nameStatusContainer}>
+                  {item.is_verified && (
+                    <Image
+                      source={require('../assets/verified.png')}
+                      style={styles.verifiedBadge}
+                    />
+                  )}
+                  <Text style={[styles.name, { color: '#007AFF' }]}>{item.name}</Text>
+                  
+                  <View style={styles.availabilityContainer}>
+                    <View 
+                      style={[
+                        styles.availabilityDot, 
+                        { backgroundColor: item.is_active ? '#4CAF50' : '#FF3B30' }
+                      ]} 
+                    />
+                    <Text style={[
+                      styles.availabilityText, 
+                      { color: item.is_active ? '#4CAF50' : '#FF3B30' }
+                    ]}>
+                      {item.is_active ? 'Open' : 'Closed'}
+                    </Text>
+                  </View>
+                </View>
+                
                 <Text style={[styles.rating, { color: theme.subText }]}>
-                  ⭐ {item.rating || 'No rating yet'}
-                </Text>
-                <Text style={[styles.tapHint, { color: theme.subText }]}>
-                  Tap to see details
+                  ⭐ {item.rating || 'N/A'}
                 </Text>
               </View>
+
+              {/* Row 2: Distance */}
+              <Text style={[styles.distance, { color: theme.subText, marginTop: 8 }]}>
+                📍 {formatDistance(item.distanceKm)}
+              </Text>
+
+              {/* Row 3: Tap hint */}
+              <Text style={[styles.tapHint, { color: theme.subText, marginTop: 6 }]}>
+                Tap to see details
+              </Text>
             </TouchableOpacity>
           )}
           showsVerticalScrollIndicator={false}
@@ -181,7 +215,16 @@ export default function HomeScreen({ navigation, isDarkMode }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  map: { height: 340 },
+  mapContainer: { height: 280 },
+  map: { flex: 1 },
+  userLocationDot: {
+    height: 14,
+    width: 14,
+    backgroundColor: '#007AFF',
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: 'white',
+  },
   listContainer: { flex: 1, padding: 15 },
   listHeader: { 
     fontSize: 18, 
@@ -193,16 +236,44 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#eee',
+    borderColor: '#777171',
   },
-  info: { flex: 1 },
-  name: { fontSize: 17, fontWeight: '600', marginBottom: 4 },
-  distance: { fontSize: 15, marginBottom: 2 },
-  rating: { fontSize: 15, marginBottom: 6 },
-  tapHint: { fontSize: 13.5, fontStyle: 'italic' },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  nameStatusContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  name: { fontSize: 17, fontWeight: '600', marginRight: 12 },
+  distance: { fontSize: 15, marginTop: 8 },
+  rating: { fontSize: 15, fontWeight: '500' },
+  tapHint: { fontSize: 13.5, fontStyle: 'italic', marginTop: 6 },
   center: { 
     flex: 1, 
     justifyContent: 'center', 
     alignItems: 'center' 
+  },
+  availabilityContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  availabilityDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginRight: 4,
+  },
+  availabilityText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  verifiedBadge: {
+    width: 18,
+    height: 18,
+    marginRight: 6,
   },
 });

@@ -8,16 +8,13 @@ import {
   Image, 
   Dimensions,
   ActivityIndicator,
-  Alert 
+  Alert,
+  Platform 
 } from 'react-native';
-// Updated imports for Mapbox
-import Mapbox from '@rnmapbox/maps';
-import Constants from 'expo-constants';
+// Switched from Mapbox to react-native-maps
+import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { supabase } from '../supabase';
-
-// Initialize Mapbox with the token from app.config.js
-Mapbox.setAccessToken(Constants.expoConfig.extra.mapboxPublicToken);
 
 const { width } = Dimensions.get('window');
 
@@ -25,12 +22,15 @@ export default function HomeScreen({ navigation, isDarkMode }) {
   const [userLocation, setUserLocation] = useState(null);
   const [laundries, setLaundries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [mapError, setMapError] = useState(false);
+  const [isMapEnabled, setIsMapEnabled] = useState(false); 
 
   const theme = {
     background: isDarkMode ? '#121212' : '#ffffff',
     text: isDarkMode ? '#ffffff' : '#000000',
     subText: isDarkMode ? '#aaaaaa' : '#666666',
     card: isDarkMode ? '#1e1e1e' : '#f9f9f9',
+    mapStyle: isDarkMode ? darkMapStyle : [], // Google Maps styling for dark mode
   };
 
   // Haversine distance (km)
@@ -51,49 +51,52 @@ export default function HomeScreen({ navigation, isDarkMode }) {
     return `${km.toFixed(1)} km`;
   };
 
+  const handleEnableMap = () => {
+    setIsMapEnabled(true);
+  };
+
   useEffect(() => {
     const fetchLocationAndLaundries = async () => {
       setLoading(true);
+      try {
+        let { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') {
+          Alert.alert('Permission Denied', 'Location permission is required');
+          setLoading(false);
+          return;
+        }
 
-      // Get user location
-      let { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Location permission is required to find nearby laundries');
+        let location = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        
+        setUserLocation(location.coords);
+
+        const { data, error } = await supabase
+          .from('laundries')
+          .select('*, is_active, is_verified');
+
+        if (error) throw error;
+
+        const laundriesWithDistance = data
+          .map(laundry => ({
+            ...laundry,
+            distanceKm: getDistanceKm(
+              location.coords.latitude,
+              location.coords.longitude,
+              laundry.latitude,
+              laundry.longitude
+            )
+          }))
+          .filter(item => item.distanceKm <= 25)
+          .sort((a, b) => a.distanceKm - b.distanceKm);
+
+        setLaundries(laundriesWithDistance);
+      } catch (err) {
+        console.error(err);
+      } finally {
         setLoading(false);
-        return;
       }
-
-      let location = await Location.getCurrentPositionAsync({});
-      const userCoords = location.coords;
-      setUserLocation(userCoords);
-
-      // Fetch all laundries + is_active + is_verified
-      const { data, error } = await supabase
-        .from('laundries')
-        .select('*, is_active, is_verified');
-
-      if (error) {
-        console.error('Error fetching laundries:', error);
-        setLoading(false);
-        return;
-      }
-
-      // Calculate distance and filter within ~45 minutes (≈ 25km in city)
-      const laundriesWithDistance = data
-        .map(laundry => {
-          const distanceKm = getDistanceKm(
-            userCoords.latitude,
-            userCoords.longitude,
-            laundry.latitude,
-            laundry.longitude
-          );
-          return { ...laundry, distanceKm };
-        })
-        .filter(item => item.distanceKm <= 25) // 45 minutes max
-        .sort((a, b) => a.distanceKm - b.distanceKm);
-
-      setLaundries(laundriesWithDistance);
-      setLoading(false);
     };
 
     fetchLocationAndLaundries();
@@ -103,177 +106,115 @@ export default function HomeScreen({ navigation, isDarkMode }) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#007AFF" />
-        <Text style={{ marginTop: 12, color: theme.text }}>Finding nearby laundries...</Text>
       </View>
     );
   }
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* Mapbox Implementation */}
-      {userLocation && (
+      {/* react-native-maps Implementation */}
+      {userLocation && isMapEnabled && (
         <View style={styles.mapContainer}>
-          <Mapbox.MapView 
-            style={styles.map} 
-            styleURL={isDarkMode ? Mapbox.StyleURL.Dark : Mapbox.StyleURL.Street}
-            logoEnabled={false}
+          <MapView
+            style={styles.map}
+            provider={PROVIDER_GOOGLE}
+            customMapStyle={theme.mapStyle}
+            initialRegion={{
+              latitude: userLocation.latitude,
+              longitude: userLocation.longitude,
+              latitudeDelta: 0.05,
+              longitudeDelta: 0.05,
+            }}
+            showsUserLocation={true}
           >
-            <Mapbox.Camera
-              zoomLevel={12}
-              centerCoordinate={[userLocation.longitude, userLocation.latitude]}
-            />
-
-            {/* User location marker */}
-            <Mapbox.PointAnnotation
-              id="userLocation"
-              coordinate={[userLocation.longitude, userLocation.latitude]}
-            >
-              <View style={styles.userLocationDot} />
-            </Mapbox.PointAnnotation>
-
-            {/* Laundry markers */}
             {laundries.map((laundry) => (
-              <Mapbox.PointAnnotation
+              <Marker
                 key={laundry.id}
-                id={laundry.id.toString()}
-                coordinate={[laundry.longitude, laundry.latitude]}
-                onSelected={() => navigation.navigate('LaundryDetails', { laundry })}
+                coordinate={{ latitude: laundry.latitude, longitude: laundry.longitude }}
+                onPress={() => navigation.navigate('LaundryDetails', { laundry })}
               >
                 <Image
                   source={require('../assets/laundry.png')}
                   style={{ width: 35, height: 35 }}
                 />
-              </Mapbox.PointAnnotation>
+              </Marker>
             ))}
-          </Mapbox.MapView>
+          </MapView>
         </View>
       )}
 
-      {/* List of nearby laundries */}
+      {!isMapEnabled && Platform.OS !== 'web' && (
+        <View style={[styles.mapToggleContainer, { backgroundColor: theme.card }]}>
+          <TouchableOpacity 
+            style={styles.mapToggleButton}
+            onPress={handleEnableMap}
+          >
+            <Text style={styles.mapToggleButtonText}>🗺️ Show Map</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       <View style={styles.listContainer}>
         <Text style={[styles.listHeader, { color: theme.text }]}>
           Nearby Laundries ({laundries.length})
         </Text>
-
         <FlatList
           data={laundries}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => item.id.toString()}
           renderItem={({ item }) => (
             <TouchableOpacity
               style={[styles.laundryCard, { backgroundColor: theme.card }]}
               onPress={() => navigation.navigate('LaundryDetails', { laundry: item })}
             >
-              {/* Row 1: Name, Status, Rating */}
               <View style={styles.headerRow}>
                 <View style={styles.nameStatusContainer}>
                   {item.is_verified && (
-                    <Image
-                      source={require('../assets/verified.png')}
-                      style={styles.verifiedBadge}
-                    />
+                    <Image source={require('../assets/verified.png')} style={styles.verifiedBadge} />
                   )}
                   <Text style={[styles.name, { color: '#007AFF' }]}>{item.name}</Text>
-                  
                   <View style={styles.availabilityContainer}>
-                    <View 
-                      style={[
-                        styles.availabilityDot, 
-                        { backgroundColor: item.is_active ? '#4CAF50' : '#FF3B30' }
-                      ]} 
-                    />
-                    <Text style={[
-                      styles.availabilityText, 
-                      { color: item.is_active ? '#4CAF50' : '#FF3B30' }
-                    ]}>
+                    <View style={[styles.availabilityDot, { backgroundColor: item.is_active ? '#4CAF50' : '#FF3B30' }]} />
+                    <Text style={[styles.availabilityText, { color: item.is_active ? '#4CAF50' : '#FF3B30' }]}>
                       {item.is_active ? 'Open' : 'Closed'}
                     </Text>
                   </View>
                 </View>
-                
-                <Text style={[styles.rating, { color: theme.subText }]}>
-                  ⭐ {item.rating || 'N/A'}
-                </Text>
+                <Text style={[styles.rating, { color: theme.subText }]}>⭐ {item.rating || 'N/A'}</Text>
               </View>
-
-              {/* Row 2: Distance */}
-              <Text style={[styles.distance, { color: theme.subText, marginTop: 8 }]}>
-                📍 {formatDistance(item.distanceKm)}
-              </Text>
-
-              {/* Row 3: Tap hint */}
-              <Text style={[styles.tapHint, { color: theme.subText, marginTop: 6 }]}>
-                Tap to see details
-              </Text>
+              <Text style={[styles.distance, { color: theme.subText }]}>📍 {formatDistance(item.distanceKm)}</Text>
             </TouchableOpacity>
           )}
-          showsVerticalScrollIndicator={false}
         />
       </View>
     </View>
   );
 }
 
+// Simple dark mode style for Google Maps
+const darkMapStyle = [
+  { "elementType": "geometry", "stylers": [{ "color": "#242f3e" }] },
+  { "elementType": "labels.text.fill", "stylers": [{ "color": "#746855" }] },
+  { "elementType": "labels.text.stroke", "stylers": [{ "color": "#242f3e" }] }
+];
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   mapContainer: { height: 280 },
   map: { flex: 1 },
-  userLocationDot: {
-    height: 14,
-    width: 14,
-    backgroundColor: '#007AFF',
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: 'white',
-  },
   listContainer: { flex: 1, padding: 15 },
-  listHeader: { 
-    fontSize: 18, 
-    fontWeight: 'bold', 
-    marginBottom: 12 
-  },
-  laundryCard: {
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#777171',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  nameStatusContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
+  listHeader: { fontSize: 18, fontWeight: 'bold', marginBottom: 12 },
+  laundryCard: { padding: 16, borderRadius: 12, marginBottom: 12, borderWidth: 1, borderColor: '#777171' },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  nameStatusContainer: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   name: { fontSize: 17, fontWeight: '600', marginRight: 12 },
   distance: { fontSize: 15, marginTop: 8 },
   rating: { fontSize: 15, fontWeight: '500' },
-  tapHint: { fontSize: 13.5, fontStyle: 'italic', marginTop: 6 },
-  center: { 
-    flex: 1, 
-    justifyContent: 'center', 
-    alignItems: 'center' 
-  },
-  availabilityContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  availabilityDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginRight: 4,
-  },
-  availabilityText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  verifiedBadge: {
-    width: 18,
-    height: 18,
-    marginRight: 6,
-  },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  availabilityContainer: { flexDirection: 'row', alignItems: 'center' },
+  availabilityDot: { width: 10, height: 10, borderRadius: 5, marginRight: 4 },
+  availabilityText: { fontSize: 13, fontWeight: '600' },
+  verifiedBadge: { width: 18, height: 18, marginRight: 6 },
+  mapToggleContainer: { padding: 15, borderBottomWidth: 1, borderColor: '#eee' },
+  mapToggleButton: { backgroundColor: '#007AFF', padding: 12, borderRadius: 8, alignItems: 'center' },
+  mapToggleButtonText: { color: '#fff', fontWeight: 'bold' },
 });

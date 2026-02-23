@@ -8,7 +8,8 @@ import {
   Alert,
   ScrollView,
   TextInput,
-  Modal
+  Modal,
+  Platform
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -17,6 +18,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Paystack Public Key
 const PAYSTACK_PUBLIC_KEY = 'pk_test_67fc651PbWWqgKDBDorh525uecKaGZD21FGSoCeR';
+
+// Import PaystackPop only on web
+let PaystackPop;
+if (Platform.OS === 'web') {
+  PaystackPop = require('@paystack/inline-js');
+}
 
 export default function PaymentScreen({ route, navigation, isDarkMode }) {
   const { cartGroup } = route.params || {};
@@ -103,7 +110,7 @@ export default function PaymentScreen({ route, navigation, isDarkMode }) {
           items_summary: itemsSummary,
           total_price: cartGroup.total,
           payment_method: 'online',
-          status: 'pending_payment', // ← Changed to pending_payment
+          status: 'pending_payment',
           payout_processed: false,
           created_at: new Date().toISOString()
         })
@@ -115,44 +122,99 @@ export default function PaymentScreen({ route, navigation, isDarkMode }) {
       console.log('Order created:', order.id);
       setOrderId(order.id);
 
-      // Initialize Paystack payment (amount in kobo)
-      const { data: paymentData, error: paymentError } = await supabase.functions.invoke('initialize-payment', {
-        body: {
-          order_id: order.id,
+      // Platform-specific payment handling
+      if (Platform.OS === 'web') {
+        // WEB: Use Paystack PaystackPop
+        const paystack = new PaystackPop.default();
+        paystack.newTransaction({
+          key: PAYSTACK_PUBLIC_KEY,
           email: customerEmail,
-          amount: cartGroup.total, 
-          laundry_id: cartGroup.laundry_id
+          amount: cartGroup.total * 100, // Convert to kobo
+          onSuccess: async (transaction) => {
+            try {
+              console.log('Payment successful:', transaction.reference);
+              
+              // Update order status to paid
+              const { error: updateError } = await supabase
+                .from('orders')
+                .update({ status: 'paid' })
+                .eq('id', order.id);
+
+              if (updateError) throw updateError;
+
+              setLoading(false);
+              await clearCartForLaundry(cartGroup.laundry_id);
+
+              Alert.alert(
+                'Payment Successful! ✅',
+                `Order ID: ${order.id}\n\nYour order has been confirmed.`,
+                [
+                  {
+                    text: 'View Laundry',
+                    onPress: () => navigation.navigate('Laundry')
+                  }
+                ]
+              );
+            } catch (err) {
+              console.error('Error updating order:', err);
+              Alert.alert('Error', 'Payment succeeded but could not update order. Please contact support.');
+            }
+          },
+          onCancel: () => {
+            console.log('Payment cancelled');
+            setLoading(false);
+            Alert.alert(
+              'Payment Cancelled',
+              `Order ${order.id} was not paid.\n\nYour cart is still saved.`,
+              [
+                {
+                  text: 'Back to Cart',
+                  onPress: () => navigation.goBack()
+                }
+              ]
+            );
+          },
+        });
+      } else {
+        // MOBILE: Use WebView with edge function
+        const { data: paymentData, error: paymentError } = await supabase.functions.invoke('initialize-payment', {
+          body: {
+            order_id: order.id,
+            email: customerEmail,
+            amount: cartGroup.total, 
+            laundry_id: cartGroup.laundry_id
+          }
+        });
+
+        console.log('Invoke full response:', {
+          paymentData,
+          paymentError,
+          status: paymentError?.status,
+          message: paymentError?.message,
+          details: paymentError?.details
+        });
+
+        if (paymentError) {
+          console.error('Edge Function error:', paymentError);
+          throw paymentError;
         }
-      });
 
-      console.log('Invoke full response:', {
-      paymentData,
-      paymentError,
-      status: paymentError?.status,           // ← this is key
-      message: paymentError?.message,
-     details: paymentError?.details
-    });
+        if (!paymentData.success) {
+          throw new Error(paymentData.error || 'Payment initialization failed');
+        }
 
-      if (paymentError) {
-        console.error('Edge Function error:', paymentError);
-        throw paymentError;
+        console.log('Payment initialized:', paymentData.authorization_url);
+
+        setPaystackUrl(paymentData.authorization_url);
+        setShowWebView(true);
+        setPaymentCompleted(false);
+        setLoading(false);
       }
-
-      if (!paymentData.success) {
-        throw new Error(paymentData.error || 'Payment initialization failed');
-      }
-
-      console.log('Payment initialized:', paymentData.authorization_url);
-
-      setPaystackUrl(paymentData.authorization_url);
-      setShowWebView(true);
-      setPaymentCompleted(false);
 
     } catch (error) {
       console.error('Payment error:', error);
-      Alert.alert('Payment Error', error.message || 'Could not initialize payment');
-    } finally {
       setLoading(false);
+      Alert.alert('Payment Error', error.message || 'Could not initialize payment');
     }
   };
 

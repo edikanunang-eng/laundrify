@@ -9,7 +9,6 @@ import Constants from 'expo-constants';
 import * as Linking from 'expo-linking'; 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
-import Mapbox from '@rnmapbox/maps';
 import * as SplashScreen from 'expo-splash-screen';
 import 'react-native-gesture-handler';
 import 'react-native-reanimated';
@@ -28,13 +27,10 @@ import SettingsScreen from './screens/SettingsScreen';
 import CartScreen from './screens/CartScreen';
 import AboutScreen from './screens/AboutScreen';
 
-Mapbox.setAccessToken(Constants.expoConfig.extra.mapboxPublicToken);
-
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
     shouldShowBanner: true,
     shouldShowList: true,
     shouldPlaySound: true,

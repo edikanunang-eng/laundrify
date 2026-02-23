@@ -60,6 +60,41 @@ export default function LaundryScreen({ isDarkMode, navigation }) {
 
   };
 
+  // Check if review exists for the selected order
+  const checkExistingReview = useCallback(async (orderId) => {
+    if (!orderId) {
+      console.log('No orderId provided');
+      return;
+    }
+    try {
+      console.log('Checking for existing review for order:', orderId);
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError || !user) {
+        console.error('User fetch error:', userError);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('reviews')
+        .select('*')
+        .eq('order_id', orderId)
+        .eq('customer_id', user.id)
+        .limit(1);
+
+      if (error) {
+        console.error('Error checking review:', error.message);
+        setExistingReview(null);
+        return;
+      }
+
+      console.log('Review check result:', { data, found: data && data.length > 0 });
+      setExistingReview(data && data.length > 0 ? data[0] : null);
+    } catch (err) {
+      console.error('Error checking review:', err.message || err);
+      setExistingReview(null);
+    }
+  }, []);
+
   // Fetch customer's orders
   const fetchOrders = useCallback(async (showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -163,41 +198,6 @@ export default function LaundryScreen({ isDarkMode, navigation }) {
   await fetchOrders(false); // fetch without the big center loading spinner
   setRefreshing(false);
 }, [fetchOrders]);
-
-  // Check if review exists for the selected order
-  const checkExistingReview = useCallback(async (orderId) => {
-    if (!orderId) {
-      console.log('No orderId provided');
-      return;
-    }
-    try {
-      console.log('Checking for existing review for order:', orderId);
-      const { data: { user }, error: userError } = await supabase.auth.getUser();
-      if (userError || !user) {
-        console.error('User fetch error:', userError);
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from('reviews')
-        .select('*')
-        .eq('order_id', orderId)
-        .eq('customer_id', user.id)
-        .limit(1);
-
-      if (error) {
-        console.error('Error checking review:', error.message);
-        setExistingReview(null);
-        return;
-      }
-
-      console.log('Review check result:', { data, found: data && data.length > 0 });
-      setExistingReview(data && data.length > 0 ? data[0] : null);
-    } catch (err) {
-      console.error('Error checking review:', err.message || err);
-      setExistingReview(null);
-    }
-  }, []);
 
   // Open review modal and check for existing review in background
   const openReviewModal = useCallback((order) => {

@@ -11,6 +11,7 @@
   "dependencies": {
     "@babel/core": "^7.26.0",
     "@expo/metro-runtime": "~6.1.2",
+    "@paystack/inline-js": "^2.22.2",
     "@react-google-maps/api": "^2.20.8",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/cli": "^20.1.1",
@@ -19,7 +20,6 @@
     "@react-navigation/drawer": "^7.0.0",
     "@react-navigation/native": "^7.0.0",
     "@react-navigation/native-stack": "^7.0.0",
-    "@rnmapbox/maps": "^10.2.10",
     "@supabase/supabase-js": "^2.95.3",
     "babel-preset-expo": "~54.0.10",
     "dotenv": "^17.3.1",
@@ -60,7 +60,20 @@
   "private": true,
   "metro": {
     "resolver": {
-      "sourceExts": ["js", "jsx", "json", "ts", "tsx", "cjs", "mjs", "css"]
+      "sourceExts": [
+        "js",
+        "jsx",
+        "json",
+        "ts",
+        "tsx",
+        "cjs",
+        "mjs",
+        "css"
+      ]
     }
+  },
+  "devDependencies": {
+    "@types/react": "~19.1.10",
+    "typescript": "~5.9.2"
   }
 }

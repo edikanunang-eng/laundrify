@@ -32,6 +32,9 @@ export default {
         "NSLocationWhenInUseUsageDescription": "We need your location to show nearby laundries.",
         "NSCameraUsageDescription": "We need camera access for profile photos."
       },
+      "config": {
+        "googleMapsApiKey": process.env.GOOGLE_MAPS_API_KEY // Optional: only if using Google Maps on iOS
+      },
       "associatedDomains": [
         "applinks:laundrify.com.ng"
       ]
@@ -46,6 +49,11 @@ export default {
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION"
       ],
+      "config": {
+        "googleMaps": {
+          "apiKey": process.env.GOOGLE_MAPS_API_KEY // Required for Android Google Maps
+        }
+      },
       "intentFilters": [
         {
           "action": "VIEW",
@@ -83,20 +91,15 @@ export default {
           ]
         }
       ],
-      "expo-mail-composer",
-      [
-        "@rnmapbox/maps",
-        {
-          "RNMapboxMapsImpl": "mapbox",
-          "RNMapboxMapsDownloadToken": process.env.RNMAPBOX_MAPS_DOWNLOAD_TOKEN
-        }
-      ]
+      "expo-mail-composer"
+      
     ],
     "extra": {
       "eas": {
         "projectId": "ffc3394e-a71a-4e74-a6e8-587a5c9732cc"
       },
-      "mapboxPublicToken": process.env.MAPBOX_PUBLIC_TOKEN
+      "supabaseUrl": process.env.SUPABASE_URL,
+      "supabaseAnonKey": process.env.SUPABASE_ANON_KEY
     },
     "owner": "edikannot"
   }

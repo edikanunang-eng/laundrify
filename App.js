@@ -12,6 +12,7 @@ import { supabase } from './supabase';
 import * as SplashScreen from 'expo-splash-screen';
 import 'react-native-gesture-handler';
 import 'react-native-reanimated';
+import { getAppLink } from './appLinksHelper';
 
 // Screen Imports
 import LoadingScreen from './screens/LoadingScreen';
@@ -45,6 +46,7 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const [partnerAppLink, setPartnerAppLink] = useState(null);
   
   // Notification Refs
   const notificationListener = useRef();
@@ -80,7 +82,7 @@ export default function App() {
     return () => subscription.remove();
   }, []);
 
-  // Auth state listener + app init
+  // Auth state listener + app init + fetch partner app link
   useEffect(() => {
     const initializeApp = async () => {
       const timer = new Promise(resolve => setTimeout(resolve, 3000));
@@ -89,6 +91,10 @@ export default function App() {
         if (savedTheme !== null) {
           setIsDarkMode(JSON.parse(savedTheme));
         }
+
+        // Fetch partner app link
+        const partnerLink = await getAppLink('partner');
+        setPartnerAppLink(partnerLink);
 
         const { data: { session: currentSession } } = await supabase.auth.getSession();
         setSession(currentSession);
@@ -211,10 +217,21 @@ export default function App() {
     };
 
     const openStoreLink = () => {
-      const androidLink = 'https://play.google.com/store/apps/details?id=com.laundrify.drycleaners';
-      const iosLink = 'https://apps.apple.com/app/laundrify-drycleaners/id1234567890';
-      const link = Platform.OS === 'ios' ? iosLink : androidLink;
-      Linking.openURL(link).catch(err => console.error("Couldn't open store link", err));
+      if (!partnerAppLink) {
+        alert("Partner app link not available yet");
+        return;
+      }
+
+      // Use market:// for Android, direct link for iOS
+      if (Platform.OS === 'android' && partnerAppLink.includes('play.google.com')) {
+        const packageName = partnerAppLink.split('id=')[1];
+        Linking.openURL(`market://details?id=${packageName}`).catch(() => {
+          // Fallback to web link
+          Linking.openURL(partnerAppLink).catch(err => console.error("Couldn't open store link", err));
+        });
+      } else {
+        Linking.openURL(partnerAppLink).catch(err => console.error("Couldn't open store link", err));
+      }
     };
 
     return (

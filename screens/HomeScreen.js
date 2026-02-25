@@ -12,7 +12,7 @@ import {
   Platform 
 } from 'react-native';
 // Switched from Mapbox to react-native-maps
-import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { supabase } from '../supabase';
 
@@ -30,7 +30,7 @@ export default function HomeScreen({ navigation, isDarkMode }) {
     text: isDarkMode ? '#ffffff' : '#000000',
     subText: isDarkMode ? '#aaaaaa' : '#666666',
     card: isDarkMode ? '#1e1e1e' : '#f9f9f9',
-    mapStyle: isDarkMode ? darkMapStyle : [], // Google Maps styling for dark mode
+    mapStyle: isDarkMode ? darkMapStyle : [], 
   };
 
   // Haversine distance (km)
@@ -53,6 +53,11 @@ export default function HomeScreen({ navigation, isDarkMode }) {
 
   const handleEnableMap = () => {
     setIsMapEnabled(true);
+  };
+
+  // Logic to hide the map
+  const handleDisableMap = () => {
+    setIsMapEnabled(false);
   };
 
   useEffect(() => {
@@ -112,12 +117,11 @@ export default function HomeScreen({ navigation, isDarkMode }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* react-native-maps Implementation */}
+      {/* react-native-maps Implementation with Close Button */}
       {userLocation && isMapEnabled && (
         <View style={styles.mapContainer}>
           <MapView
             style={styles.map}
-            provider={PROVIDER_GOOGLE}
             customMapStyle={theme.mapStyle}
             initialRegion={{
               latitude: userLocation.latitude,
@@ -140,6 +144,14 @@ export default function HomeScreen({ navigation, isDarkMode }) {
               </Marker>
             ))}
           </MapView>
+
+          {/* Close Map Floating Button */}
+          <TouchableOpacity 
+            style={styles.closeMapButton} 
+            onPress={handleDisableMap}
+          >
+            <Text style={styles.closeMapButtonText}>✕ Hide Map</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -217,4 +229,19 @@ const styles = StyleSheet.create({
   mapToggleContainer: { padding: 15, borderBottomWidth: 1, borderColor: '#eee' },
   mapToggleButton: { backgroundColor: '#007AFF', padding: 12, borderRadius: 8, alignItems: 'center' },
   mapToggleButtonText: { color: '#fff', fontWeight: 'bold' },
+  // Added Close Button Styles
+  closeMapButton: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+  },
+  closeMapButtonText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
 });

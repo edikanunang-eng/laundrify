@@ -247,13 +247,25 @@ export default function PaymentScreen({ route, navigation, isDarkMode }) {
     // Check order status
     const { data: order } = await supabase
       .from('orders')
-      .select('status')
+      .select('*')
       .eq('id', orderId)
       .single();
 
     setLoading(false);
 
     if (order?.status === 'paid') {
+
+      try {
+        await supabase.functions.invoke('send-order-notif', {
+          body: { 
+            record: order, 
+            type: 'new_order'
+          }
+        });
+        console.log("Drycleaner notified of new paid order");
+      } catch (pushErr) {
+        console.error("Notification failed:", pushErr);
+      }
       await clearCartForLaundry(cartGroup.laundry_id);
 
       Alert.alert(

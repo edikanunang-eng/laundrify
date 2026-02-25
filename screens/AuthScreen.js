@@ -267,9 +267,9 @@ export default function AuthScreen({ navigation }) {
                 </TouchableOpacity>
                 <Text style={[styles.checkboxText, { color: theme.text }]}>
                   By signing up, you agree to our{' '}
-                  <Text style={{ color: theme.activeTab }} onPress={() => Linking.openURL('https://yourdomain.com/terms')}>T&Cs</Text>
+                  <Text style={{ color: theme.activeTab }} onPress={() => Linking.openURL('http://laundrify.com.ng/terms-of-service')}>ToS</Text>
                   {' '}and{' '}
-                  <Text style={{ color: theme.activeTab }} onPress={() => Linking.openURL('https://yourdomain.com/privacy')}>Privacy Policy</Text>
+                  <Text style={{ color: theme.activeTab }} onPress={() => Linking.openURL('http://laundrify.com.ng/privacy-policy')}>Privacy Policy</Text>
                 </Text>
               </View>
             </>

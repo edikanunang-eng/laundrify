@@ -32,9 +32,7 @@ export default {
         "NSLocationWhenInUseUsageDescription": "We need your location to show nearby laundries.",
         "NSCameraUsageDescription": "We need camera access for profile photos."
       },
-      "config": {
-        "googleMapsApiKey": process.env.GOOGLE_MAPS_API_KEY // Optional: only if using Google Maps on iOS
-      },
+      // REMOVED googleMapsApiKey here
       "associatedDomains": [
         "applinks:laundrify.com.ng"
       ]
@@ -49,11 +47,7 @@ export default {
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION"
       ],
-      "config": {
-        "googleMaps": {
-          "apiKey": process.env.GOOGLE_MAPS_API_KEY // Required for Android Google Maps
-        }
-      },
+      
       "intentFilters": [
         {
           "action": "VIEW",
@@ -92,7 +86,6 @@ export default {
         }
       ],
       "expo-mail-composer"
-      
     ],
     "extra": {
       "eas": {

@@ -32,7 +32,7 @@ export default {
         "NSLocationWhenInUseUsageDescription": "We need your location to show nearby laundries.",
         "NSCameraUsageDescription": "We need camera access for profile photos."
       },
-      // REMOVED googleMapsApiKey here
+     
       "associatedDomains": [
         "applinks:laundrify.com.ng"
       ]
